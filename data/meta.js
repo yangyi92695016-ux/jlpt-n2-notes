@@ -1,0 +1,1 @@
+window.N2_META={"build":"20261210-iuose","counts":{"words":1793,"own":317,"tatoeba":1610,"withEx":1793,"kanji":367,"kanjiAll":1216,"rd":1378,"hy":755,"ctx":1792,"types":{"A":114,"V":349,"K":703,"W":295,"N":73,"O":32,"C":36,"I":62,"G":129}}};
