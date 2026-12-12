@@ -1,4 +1,4 @@
-/* JLPT N2 单词 —— 核心：数据、存储、间隔复习、学习计划、日语朗读、注音、罗马字输入、路由、题目组件 */
+/* JLPT N2 单词（N5～N2）—— 核心：数据、存储、间隔复习、学习计划、日语朗读、注音、罗马字输入、路由、题目组件 */
 (function () {
   'use strict';
   const W = window;
@@ -86,12 +86,20 @@
   const wordH = (w, ruby) => `<span class="ja" lang="ja">${ruby ? furi(w.k, w.r) : esc(w.k)}</span>`;
   const TYPES = { K: '汉字词', W: '和语名词', V: '动词', C: '复合动词', I: 'い形容词', N: 'な形容词', A: '副词·拟声拟态', G: '外来语', O: '其他' };
   const TYPE_ORDER = 'KWVCINAGO';
-  const STAGES = ['', '第一阶段 · 最常用', '第二阶段 · 常用', '第三阶段 · 较常用', '第四阶段 · 补充'];
+  // 级别：N2 是 N2 新增的词，N3～N5 是更低级的词（N2 考试也会用到）
+  const LVS = [2, 3, 4, 5];
+  const BYLV = {}; ALL.forEach((w) => { (BYLV[w.l] || (BYLV[w.l] = [])).push(w); });
+  const ORDERS = {
+    down: { lv: [2, 3, 4, 5], t: '先学 N2，再学 N3、N4、N5（推荐）', s: 'N2 → N5' },
+    up: { lv: [5, 4, 3, 2], t: '从 N5 学起，最后学 N2（基础不牢时）', s: 'N5 → N2' },
+    n23: { lv: [2, 3], t: '只学 N2 和 N3', s: '只学 N2、N3' },
+    n2: { lv: [2], t: '只学 N2 新增的词', s: '只学 N2' }
+  };
   const shortZh = (w) => String(w.z).split('；').slice(0, 2).join('；');
 
   /* ================= 存储 ================= */
   const KEY = 'n2-data-v1';
-  const DEF_SET = { dir: 'jp', rate: 0.9, rep: 1, readZh: false, autoPlay: true, auto: false, voice: '', newPerDay: 30, exam: '', furi: true, onb: false };
+  const DEF_SET = { dir: 'jp', rate: 0.9, rep: 1, readZh: false, autoPlay: true, auto: false, voice: '', newPerDay: 30, order: 'down', exam: '', furi: true, onb: false };
   const fresh = () => ({ v: 1, set: Object.assign({}, DEF_SET), cards: {}, days: {}, star: {}, qs: {}, last: '', lastDrill: '', pos: {} });
   function merge(o) {
     const d = fresh();
@@ -118,6 +126,7 @@
     const isNew = !c.n; c.n++; c.t = Date.now(); c.q = q;
     if (q === 0) { c.s = 0; c.d = t; c.l = (c.l || 0) + 1; }
     else if (q === 1) { c.s = Math.max(1, Math.min(c.s, 2)); c.d = t + 1; }
+    else if (q === 3) { c.s = Math.max(c.s, 6); c.d = t + IV[c.s]; } // 太简单：直接隔 30 天
     else { c.s = Math.min(c.s + 1, IV.length - 1); c.d = t + IV[c.s]; }
     D.cards[id] = c;
     const day = D.days[t] || (D.days[t] = { n: 0, r: 0 });
@@ -133,18 +142,30 @@
   const dotClass = (w) => { const c = D.cards[w.i]; if (!c) return ''; if (c.q === 0) return 'bad'; return c.s >= 3 ? 'good' : 'mid'; };
   const learnedN = () => Object.keys(D.cards).filter((k) => byId.has(+k)).length;
 
-  /* ================= 学习计划：按常用程度排好，每天一组（每组里按词的类型排） ================= */
+  /* ================= 学习计划：按设置的顺序一级一级学，每级里按常用程度排好，每天一组（每组里按词的类型排） ================= */
   let planCache = null;
   const perDay = () => Math.max(5, Math.min(200, D.set.newPerDay || 30));
+  const planOrder = () => ORDERS[D.set.order] || ORDERS.down;
   function plan() {
-    const n = perDay();
-    if (planCache && planCache.n === n) return planCache.days;
-    const days = [];
-    for (let i = 0; i < ALL.length; i += n) days.push(ALL.slice(i, i + n).sort((a, b) => TYPE_ORDER.indexOf(a.t) - TYPE_ORDER.indexOf(b.t) || a.o - b.o));
-    planCache = { n, days };
+    const n = perDay(), ord = D.set.order;
+    if (planCache && planCache.n === n && planCache.ord === ord) return planCache.days;
+    const days = [], idx = new Map();
+    for (const lv of planOrder().lv) {
+      const ws = BYLV[lv] || [];
+      for (let i = 0; i < ws.length; i += n) {
+        const d = ws.slice(i, i + n).sort((a, b) => TYPE_ORDER.indexOf(a.t) - TYPE_ORDER.indexOf(b.t) || a.o - b.o);
+        d.lv = lv; days.push(d); d.forEach((w) => idx.set(w.i, days.length));
+      }
+    }
+    planCache = { n, ord, days, idx };
     return days;
   }
-  const dayOf = (w) => Math.floor(w.o / perDay()) + 1;
+  // 这个词在学习计划的第几天（不在计划里是 0）
+  const dayOf = (w) => { plan(); return planCache.idx.get(w.i) || 0; };
+  const planWords = () => plan().reduce((a, d) => a + d.length, 0);
+  const planLeft = () => plan().reduce((a, d) => a + d.filter((w) => !D.cards[w.i]).length, 0);
+  // 「N3 · 第 12 天 · 动词」
+  const srcText = (w) => { const d = dayOf(w); return `N${w.l}${d ? ` · 第 ${d} 天` : ''} · ${TYPES[w.t] || ''}`; };
   function newList(extra) {
     const left = extra || Math.max(0, perDay() - todayRec().n), out = [];
     if (!left) return out;
@@ -307,9 +328,9 @@
 
   W.YK = {
     $, $$, esc, nl2br, sleep, shuffle, pick, ALL, byId, KJ, META, hira, kata, normKana, hasKanji, toKana,
-    RB, plainJ, kanaJ, rubyH, jp, sayJ, furi, wordH, TYPES, TYPE_ORDER, STAGES, shortZh,
+    RB, plainJ, kanaJ, rubyH, jp, sayJ, furi, wordH, TYPES, TYPE_ORDER, LVS, BYLV, ORDERS, shortZh,
     D, save, saveNow, fresh, replaceData, applyFuri, dayNo, dayStr, IV, commit, todayRec, dueList, newList, hardList, starList, streak, dotClass, learnedN,
-    plan, perDay, dayOf, dayProgress, curDay, resetPlan: () => { planCache = null; },
+    plan, perDay, planOrder, planWords, planLeft, dayOf, srcText, dayProgress, curDay, resetPlan: () => { planCache = null; },
     speak, say, stopSpeak, jaVoices, pickVoice, loadVoices, voiceListeners,
     route, render, ACT, toast, badge, IC, sayBtn, starBtn, srcLink, exHTML, quiz, QZ, exportData, importData
   };

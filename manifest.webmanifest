@@ -1,7 +1,7 @@
 {
   "name": "JLPT N2 单词 · 日语能力考备考",
   "short_name": "N2单词",
-  "description": "日语能力考 N2 词汇：中文释义、注音例句、按天学习、间隔复习、文字词汇练习。",
+  "description": "日语能力考 N2 备考词汇（N5～N2）：中文释义、注音例句、按天学习、间隔复习、文字词汇练习。",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

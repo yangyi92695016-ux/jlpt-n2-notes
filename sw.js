@@ -1,5 +1,5 @@
 /* Service Worker：联网优先，断网时用缓存。只管理 n2- 开头的缓存，不影响同一域名下的其他网站。 */
-const VERSION = '20261210-iuose';
+const VERSION = '20261212-02yc4';
 const CACHE = 'n2-' + VERSION;
 const SCOPE = self.registration.scope;
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'assets/css/app.css', 'assets/icons/icon.svg',

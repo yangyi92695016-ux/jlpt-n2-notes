@@ -11,7 +11,7 @@
     opt = opt || {};
     return `<ul class="wl">${words.map((w) => `<li class="w">
         <span class="acts a1">${Y.sayBtn(w.r)}</span>
-        <div class="k"><a href="#/w/${w.i}">${ja(w.k)}</a>${w.k !== w.r ? ` <small>${ja(w.r)}</small>` : ''}${w.j ? ` <small class="muted">${ja(w.j)}</small>` : ''}${opt.src ? `<div class="src2">第 ${Y.dayOf(w)} 天 · ${esc(Y.TYPES[w.t])}</div>` : ''}</div>
+        <div class="k"><a href="#/w/${w.i}">${ja(w.k)}</a>${w.k !== w.r ? ` <small>${ja(w.r)}</small>` : ''}${w.j ? ` <small class="muted">${ja(w.j)}</small>` : ''}${opt.src ? `<div class="src2">${esc(Y.srcText(w))}</div>` : ''}</div>
         <div class="z"><span class="dot ${Y.dotClass(w)}" title="学习状态"></span> <span class="p">${esc(w.p)}</span>${esc(w.z)} ${tagsOf(w)}</div>
         <span class="acts a2">${Y.starBtn(w)}</span>
         ${opt.ex && w.x[0] ? `<div class="ex">${Y.exHTML(w.x[0])}</div>` : ''}
@@ -31,12 +31,14 @@
     const left = Y.daysLeft(), p = Y.pace(), cd = Y.curDay(), nd = Y.plan().length;
     const onboard = !D.set.onb && !learned;
     const ne = Y.nextExams();
-    const stageP = [1, 2, 3, 4].map((s) => { const ws = ALL.filter((w) => w.s === s); const seen = ws.filter((w) => D.cards[w.i]).length; const good = ws.filter((w) => D.cards[w.i] && D.cards[w.i].s >= 3).length; return { s, tot: ws.length, seen, good }; });
+    const lvOrder = [...new Set(Y.planOrder().lv.concat(Y.LVS))];
+    const lvP = lvOrder.map((l) => { const ws = Y.BYLV[l] || []; const seen = ws.filter((w) => D.cards[w.i]).length; const good = ws.filter((w) => D.cards[w.i] && D.cards[w.i].s >= 3).length; return { l, tot: ws.length, seen, good, inPlan: Y.planOrder().lv.includes(l) }; });
     const html = `
       ${onboard ? `<div class="card" id="onb"><h2>欢迎！先花 10 秒设置一下</h2>
-        <div class="form"><label for="oNew">每天学几个新词</label><select id="oNew"><option>15</option><option>20</option><option selected>30</option><option>45</option><option>60</option></select>
+        <div class="form"><label for="oOrd">学习顺序</label><select id="oOrd">${Object.entries(Y.ORDERS).map(([k, o]) => `<option value="${k}"${k === (D.set.order || 'down') ? ' selected' : ''}>${esc(o.t)}</option>`).join('')}</select>
+        <label for="oNew">每天学几个新词</label><select id="oNew"><option>15</option><option>20</option><option selected>30</option><option>45</option><option>60</option></select>
         <label for="oExam">考试日期（可不填）</label><div class="row"><input type="date" id="oExam" value="${esc(D.set.exam)}">${ne.map((d) => `<button class="btn sm" data-act="oExamSet" data-d="${Y.ymd(d)}">${d.getFullYear()} 年 ${d.getMonth() + 1} 月</button>`).join('')}</div></div>
-        <p class="small muted">每天 30 个词，${Math.ceil(ALL.length / 30)} 天学完一遍；考试日期按往年规律推算（7 月、12 月的第一个周日），以官方通知为准。以后可以在「设置」里改。</p>
+        <p class="small muted">本站收 N5～N2 的词共 ${ALL.length} 个（${lvCounts()}）：N2 考试的词汇范围包括 N3 以下的词。推荐先学 N2 新增的词，N3～N5 的词多半已经见过，背的时候已经会的点「太简单」，一个月后才会再出现。考试日期按往年规律推算（7 月、12 月的第一个周日），以官方通知为准。以后都可以在「设置」里改。</p>
         <div class="row" style="margin-top:12px"><button class="btn pri" data-act="onbOk">保存，开始学习</button></div></div>` : ''}
       <div class="card hero">
         <h1 style="margin-bottom:4px">今天</h1>
@@ -54,20 +56,22 @@
         ${p && p.left ? `<p class="small" style="margin:10px 0 0">还有 ${p.left} 个词没学。按考试日期，建议每天学 ${p.per} 个新词（留出考前 30 天复习）${Y.perDay() < p.per ? '，现在设置的 ' + Y.perDay() + ' 个不够，可以到 <a href="#/settings">设置</a> 里调高' : ''}。</p>` : ''}
       </div>
       <div class="grid">
-        <a class="card tile" href="#/plan"><h3>📅 每日单词</h3><p>${ALL.length} 个 N2 词按常用程度排好，每天 ${Y.perDay()} 个，${nd} 天学完一遍。</p></a>
+        <a class="card tile" href="#/plan"><h3>📅 每日单词</h3><p>${Y.planWords()} 个词（${esc(Y.planOrder().s)}）按级别、常用程度排好，每天 ${Y.perDay()} 个，${nd} 天学完一遍。</p></a>
         <a class="card tile" href="#/review"><h3>🔁 复习</h3><p>间隔重复：按记忆情况安排每天该复习的词。</p></a>
         <a class="card tile" href="#/quiz"><h3>📝 测验</h3><p>汉字读音、汉字写法、语境填空、词义、听力；文字词汇模拟。</p></a>
-        <a class="card tile" href="#/kanji"><h3>🈶 汉字</h3><p>N2 汉字的音读、训读，以及用到它们的词。</p></a>
-        <a class="card tile" href="#/words"><h3>📖 单词本</h3><p>按类型、阶段、学习状态筛选，支持汉字、假名、罗马字、中文搜索。</p></a>
+        <a class="card tile" href="#/kanji"><h3>🈶 汉字</h3><p>N5～N2 汉字的音读、训读，以及用到它们的词。</p></a>
+        <a class="card tile" href="#/words"><h3>📖 单词本</h3><p>按级别、类型、学习状态筛选，支持汉字、假名、罗马字、中文搜索。</p></a>
         <a class="card tile" href="#/exam"><h3>🎯 考试</h3><p>N2 考什么、怎么算分、倒计时和每天该背多少。</p></a>
       </div>
       <div class="sec-t"><h2>学习进度</h2><span class="small muted">已学 ${learned} / ${ALL.length} 词 · 记牢（间隔 ≥ 4 天）${mastered} 词</span></div>
-      <div class="grid">${stageP.map((x) => `<div class="card tile"><h3>${esc(Y.STAGES[x.s])}</h3><p>${x.tot} 词 · 已学 ${x.seen} · 记牢 ${x.good}</p><div class="prog" style="margin-top:8px"><i style="width:${x.tot ? x.seen * 100 / x.tot : 0}%"></i><i style="width:${x.tot ? x.good * 100 / x.tot : 0}%"></i></div></div>`).join('')}</div>`;
+      <div class="grid g4">${lvP.map((x) => `<a class="card tile" href="#/words" data-act="wordsLv" data-l="${x.l}"><h3>N${x.l}${x.l === 2 ? ' 新增词' : ''}</h3><p>${x.tot} 词 · 已学 ${x.seen} · 记牢 ${x.good}${x.inPlan ? '' : ' · <span class="muted">不在学习计划里</span>'}</p><div class="prog" style="margin-top:8px"><i style="width:${x.tot ? x.seen * 100 / x.tot : 0}%"></i><i style="width:${x.tot ? x.good * 100 / x.tot : 0}%"></i></div></a>`).join('')}</div>`;
     return { html };
   });
+  const lvCounts = () => Y.LVS.map((l) => `N${l} ${(Y.BYLV[l] || []).length}`).join('、');
   Y.ACT.oExamSet = (el) => { const i = $('#oExam'); if (i) i.value = el.dataset.d; };
+  Y.ACT.wordsLv = (el) => { WF.l = el.dataset.l; WF.q = ''; WF.t = ''; WF.flag = ''; WF.n = 100; location.hash = '#/words'; };
   Y.ACT.onbOk = () => {
-    D.set.newPerDay = +$('#oNew').value; D.set.exam = $('#oExam').value || ''; D.set.onb = true; save(); Y.resetPlan();
+    D.set.order = $('#oOrd').value; D.set.newPerDay = +$('#oNew').value; D.set.exam = $('#oExam').value || ''; D.set.onb = true; save(); Y.resetPlan();
     Y.toast('已保存，点「开始今天的任务」就能学了'); Y.render();
   };
 
@@ -75,20 +79,19 @@
   Y.route(/^\/plan$/, () => {
     const days = Y.plan(), cd = Y.curDay(), due = Y.dueList().length, nw = Y.newList().length, hard = Y.hardList().length, star = Y.starList().length;
     const last = D.lastDrill && D.lastDrill.length > 3 ? D.lastDrill : '';
-    const stageOf = (ws) => ws.reduce((m, w) => (w.o < m.o ? w : m), ws[0]).s;
-    let curStage = 0, grid = '';
+    let curLv = 0, grid = '';
     days.forEach((ws, k) => {
-      const s = stageOf(ws);
-      if (s !== curStage) { if (curStage) grid += '</div>'; curStage = s; grid += `<div class="sec-t"><h2>${esc(Y.STAGES[s])}</h2></div><div class="dgrid">`; }
+      if (ws.lv !== curLv) { if (curLv) grid += '</div>'; curLv = ws.lv; grid += `<div class="sec-t"><h2>N${curLv}${curLv === 2 ? ' 新增词' : ''}</h2><span class="small muted">${(Y.BYLV[curLv] || []).length} 词 · 第 ${k + 1} 天起</span></div><div class="dgrid">`; }
       const p = Y.dayProgress(k + 1), pct = p.tot ? Math.round(p.seen * 100 / p.tot) : 0;
       grid += `<div class="di${k + 1 === cd ? ' cur' : ''}${p.seen === p.tot ? ' done' : ''}"><a class="dh" href="#/day/${k + 1}"><b>第 ${k + 1} 天</b><span>${p.seen}/${p.tot}</span></a>
         <div class="prog"><i style="width:${pct}%"></i><i style="width:${p.tot ? p.good * 100 / p.tot : 0}%"></i></div>
         <div class="dw ja" lang="ja">${esc(ws.slice(0, 4).map((w) => w.k).join('、'))}…</div>
         <div class="row"><a class="btn sm${k + 1 === cd ? ' pri' : ''}" href="#/drill/day/${k + 1}">背</a><a class="btn sm ghost" href="#/day/${k + 1}">词表</a></div></div>`;
     });
-    if (curStage) grid += '</div>';
+    if (curLv) grid += '</div>';
+    const out = Y.LVS.filter((l) => !Y.planOrder().lv.includes(l));
     const html = `
-      <div class="ph"><h1>每日单词</h1><p class="sub">${ALL.length} 个 N2 词按常用程度从高到低排好（JMdict 频度标记 + Tatoeba 例句数），每天 ${Y.perDay()} 个，共 ${days.length} 天；每天的词按类型排在一起。每天的数量在 <a href="#/settings">设置</a> 里改。</p></div>
+      <div class="ph"><h1>每日单词</h1><p class="sub">${Y.planWords()} 个词，顺序：${esc(Y.planOrder().t)}。每一级里按常用程度从高到低排好（JMdict 频度标记 + Tatoeba 例句数），每天 ${Y.perDay()} 个，共 ${days.length} 天；每天的词按类型排在一起。${out.length ? `${out.map((l) => 'N' + l).join('、')} 的词不在计划里，可以在 <a href="#/words">单词本</a> 里看。` : ''}学习顺序和每天的数量在 <a href="#/settings">设置</a> 里改。</p></div>
       <div class="grid g4">
         <a class="card tile" href="#/drill/mix"><h3>今天的任务</h3><p>到期 ${due} + 新词 ${nw}</p></a>
         <a class="card tile" href="#/drill/day/${cd}"><h3>接着学</h3><p>第 ${cd} 天</p></a>
@@ -98,7 +101,7 @@
       </div>
       <div class="card"><h2>怎么背最有效</h2><ol class="small" style="margin:0;padding-left:1.3em">
         <li><b>第一次学</b>：用「看日语想意思」，想一想读音和意思再看答案；一定要看例句、听读音。</li>
-        <li><b>评分要诚实</b>：「不会」今天再出现，「模糊」明天复习，「记得」按 1、2、4、7、15、30、60 天拉长间隔。</li>
+        <li><b>评分要诚实</b>：「不会」今天再出现，「模糊」明天复习，「记得」按 1、2、4、7、15、30、60 天拉长间隔；早就会的词点「太简单」，直接隔 30 天。</li>
         <li><b>复习时换方式</b>：「看中文想日语」检验能不能说出来，「打读音」专练汉字读音（中文母语者最容易丢分的地方）。</li>
         <li>每天先清掉 <a href="#/review">到期复习</a> 再学新词，学完做 10 道 <a href="#/quiz">测验</a>。</li></ol></div>
       ${grid}`;
@@ -112,16 +115,16 @@
     Y._listCache = ws;
     const groups = Y.TYPE_ORDER.split('').map((t) => [t, ws.filter((w) => w.t === t)]).filter((g) => g[1].length);
     const html = `<div class="crumb"><a href="#/plan">每日单词</a> › 第 ${k} 天</div>
-      <div class="ph"><h1>第 ${k} 天</h1><p class="sub">${ws.length} 个词 · 已学 ${p.seen} · 记牢 ${p.good}</p></div>
+      <div class="ph"><h1>第 ${k} 天 <span class="tag">N${ws.lv}</span></h1><p class="sub">${ws.length} 个 N${ws.lv} 的词 · 已学 ${p.seen} · 记牢 ${p.good}</p></div>
       <div class="row" style="margin-bottom:12px"><a class="btn pri" href="#/drill/day/${k}">开始背这 ${ws.length} 个词</a><a class="btn" href="#/quiz/day/${k}">测一测</a>
         <span class="grow"></span>${k > 1 ? `<a class="btn sm ghost" href="#/day/${k - 1}">← 第 ${k - 1} 天</a>` : ''}${k < days.length ? `<a class="btn sm ghost" href="#/day/${k + 1}">第 ${k + 1} 天 →</a>` : ''}</div>
       <p class="small muted">点 ▶ 听读音，点词看详情（全部例句、汉字读音、同音词），☆ 收藏。例句的注音可以在设置里关掉。</p>
       ${groups.map(([t, list]) => `<div class="sec-t"><h2>${esc(Y.TYPES[t])}</h2><span class="small muted">${list.length}</span></div><div class="card">${Y.wordList(list, { ex: true })}</div>`).join('')}`;
-    return { html, title: `第 ${k} 天` };
+    return { html, title: `第 ${k} 天 · N${ws.lv}` };
   });
 
   /* ---------- 单词本 ---------- */
-  const WF = { q: '', t: '', s: '', flag: '', n: 100 };
+  const WF = { q: '', t: '', l: '', flag: '', n: 100 };
   function matchWord(w, q) {
     if (!q) return true;
     const ql = q.toLowerCase(), qk = /[a-z]/i.test(q) ? Y.toKana(q, true) : '';
@@ -133,7 +136,7 @@
     const q = WF.q.trim();
     let out = ALL.filter((w) => {
       if (WF.t && w.t !== WF.t) return false;
-      if (WF.s && w.s !== +WF.s) return false;
+      if (WF.l && w.l !== +WF.l) return false;
       const c = D.cards[w.i];
       switch (WF.flag) {
         case 'star': if (!D.star[w.i]) return false; break;
@@ -150,11 +153,11 @@
   }
   Y.route(/^\/words$/, () => {
     const opt = (v, t, cur) => `<option value="${v}"${String(v) === String(cur) ? ' selected' : ''}>${t}</option>`;
-    const html = `<div class="ph"><h1>单词本</h1><p class="sub">N2 词汇 ${ALL.length} 个。可以用汉字、假名、罗马字（如 aimai）或中文搜索。</p></div>
+    const html = `<div class="ph"><h1>单词本</h1><p class="sub">N5～N2 词汇 ${ALL.length} 个（${lvCounts()}）。可以用汉字、假名、罗马字（如 aimai）或中文搜索。</p></div>
       <div class="card tight"><div class="row">
         <input type="search" id="wq" class="grow" placeholder="搜索：曖昧 / あいまい / aimai / 含糊" value="${esc(WF.q)}" aria-label="搜索单词">
+        <select id="wl" aria-label="级别">${opt('', '全部级别', WF.l)}${Y.LVS.map((l) => opt(l, 'N' + l, WF.l)).join('')}</select>
         <select id="wt" aria-label="类型">${opt('', '全部类型', WF.t)}${Y.TYPE_ORDER.split('').map((t) => opt(t, Y.TYPES[t], WF.t)).join('')}</select>
-        <select id="ws" aria-label="阶段">${opt('', '全部阶段', WF.s)}${[1, 2, 3, 4].map((s) => opt(s, Y.STAGES[s], WF.s)).join('')}</select>
         <select id="wflag" aria-label="筛选">${[['', '全部'], ['new', '没学过'], ['seen', '学过'], ['good', '记牢的'], ['hard', '错词'], ['star', '收藏']].map((x) => opt(x[0], x[1], WF.flag)).join('')}</select>
       </div></div>
       <div class="row" style="margin:10px 0"><span id="wcount" class="muted small"></span><span class="grow"></span><button class="btn sm" data-act="drillList" data-n="50" data-name="单词本筛选结果">背前 50 个</button></div>
@@ -169,7 +172,7 @@
         };
         let t = 0;
         $('#wq').addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(() => { WF.q = e.target.value; WF.n = 100; draw(); }, 180); });
-        [['#wt', 't'], ['#ws', 's'], ['#wflag', 'flag']].forEach(([s, k]) => $(s).addEventListener('change', (e) => { WF[k] = e.target.value; WF.n = 100; draw(); }));
+        [['#wt', 't'], ['#wl', 'l'], ['#wflag', 'flag']].forEach(([s, k]) => $(s).addEventListener('change', (e) => { WF[k] = e.target.value; WF.n = 100; draw(); }));
         Y.ACT.wMore = () => { WF.n += 100; draw(); };
         draw();
       }
@@ -198,7 +201,7 @@
         </div><div class="row">${Y.sayBtn(w.r)}${Y.starBtn(w)}</div></div>
         <p class="wz"><span class="pos">${esc(w.p)}</span>${esc(w.z)}</p>
         ${w.n ? `<p class="note">${esc(w.n)}</p>` : ''}
-        <p class="small muted">${esc(Y.TYPES[w.t])} · ${esc(Y.STAGES[w.s])} · 学习计划第 <a href="#/day/${day}">${day}</a> 天 · ${c ? `已学，${c.d <= Y.dayNo() ? '今天该复习' : '下次复习 ' + Y.dayStr(c.d)}${c.q === 0 ? ' · <span class="tag ng">错词</span>' : ''}` : '还没学'}</p>
+        <p class="small muted"><span class="tag">N${w.l}</span> ${esc(Y.TYPES[w.t])} · ${day ? `学习计划第 <a href="#/day/${day}">${day}</a> 天` : '不在现在的学习计划里'} · ${c ? `已学，${c.d <= Y.dayNo() ? '今天该复习' : '下次复习 ' + Y.dayStr(c.d)}${c.q === 0 ? ' · <span class="tag ng">错词</span>' : ''}` : '还没学'}</p>
       </div>
       <div class="card"><h2>例句</h2>${w.x.map((x) => Y.exHTML(x)).join('')}</div>
       ${kan ? `<div class="card"><h2>汉字</h2><ul class="kanl">${kan}</ul></div>` : ''}
@@ -211,14 +214,14 @@
   Y.route(/^\/search\/(.+)$/, (q) => {
     const s = q.trim();
     $('#q').value = s;
-    WF.q = s; WF.t = ''; WF.s = ''; WF.flag = '';
+    WF.q = s; WF.t = ''; WF.l = ''; WF.flag = '';
     const words = filterWords();
     Y._listCache = words;
     const kj = [...s].filter((ch) => Y.KJ[ch]);
     const html = `<div class="ph"><h1>搜索：${esc(s)}</h1></div>
       ${kj.length && s.length <= 2 ? kj.map((ch) => { const k = Y.KJ[ch]; return `<div class="card tight"><span class="kc2 ja" lang="ja">${esc(ch)}</span> ${k.on.length ? `<span class="lb">音</span>${ja(k.on.map(Y.kata).join('、'))} ` : ''}${k.kun.length ? `<span class="lb">训</span><span class="ja" lang="ja">${Y.kunList(k)}</span>` : ''} <span class="muted small">${k.s} 画${k.n ? ' · N' + k.n : ''}</span></div>`; }).join('') : ''}
       <h2 class="sr-h">单词 ${words.length}${words.length > 60 ? '（显示前 60 个，<a href="#/words">在单词本里看全部</a>）' : ''}</h2>
-      <div class="card">${words.length ? Y.wordList(words.slice(0, 60), { src: true }) : '<p class="empty">没有找到单词。N2 词表只收 N2 新增的词，N3 及以下的词不在这里。</p>'}</div>`;
+      <div class="card">${words.length ? Y.wordList(words.slice(0, 60), { src: true }) : '<p class="empty">没有找到单词。本站收 N5～N2 的词，N1 的词不在这里。</p>'}</div>`;
     return { html, title: '搜索', leave() { const qi = $('#q'); if (qi) qi.value = ''; } };
   });
 
@@ -228,10 +231,11 @@
     const learned = Y.learnedN();
     const html = `<div class="ph"><h1>设置</h1></div>
       <div class="card"><h2>学习</h2><div class="form">
+        <label for="sOrd">学习顺序</label><select id="sOrd">${Object.entries(Y.ORDERS).map(([k, o]) => `<option value="${k}"${k === (S.order || 'down') ? ' selected' : ''}>${esc(o.t)}</option>`).join('')}</select>
         <label for="sNew">每天新词数</label><div class="row"><input type="number" id="sNew" min="5" max="200" value="${Y.perDay()}"><span class="small muted" id="sNewHint"></span></div>
         <label for="sExam">考试日期</label><input type="date" id="sExam" value="${esc(S.exam)}">
         <label for="sFuri">例句注音</label><label class="ck"><input type="checkbox" id="sFuri" ${S.furi ? 'checked' : ''}> 显示汉字上面的假名（关掉可以练习读汉字，鼠标移上去还能看）</label>
-      </div><p class="small muted">每天新词数同时决定「每日单词」怎么分天：改了以后天数会重新划分，已经学过的词不受影响。</p></div>
+      </div><p class="small muted">学习顺序和每天新词数决定「每日单词」怎么分天：改了以后天数会重新划分，已经学过的词不受影响。</p></div>
       <div class="card"><h2>声音</h2><div class="form">
         <label for="sVoice">日语声音</label><div class="row"><select id="sVoice"></select><button class="btn sm" data-act="testVoice">${IC.play} 试听</button></div>
         <label for="sRate2">语速</label><div class="row"><input type="range" id="sRate2" min="0.5" max="1.3" step="0.05" value="${S.rate}"><span id="sRate2v" class="small muted">${S.rate}</span></div>
@@ -244,8 +248,9 @@
     return {
       html, title: '设置',
       init() {
-        const hint = () => { $('#sNewHint').textContent = `${Math.ceil(ALL.length / Y.perDay())} 天学完一遍`; };
+        const hint = () => { $('#sNewHint').textContent = `${Y.planWords()} 个词，${Y.plan().length} 天学完一遍`; };
         hint();
+        $('#sOrd').addEventListener('change', (e) => { S.order = e.target.value; save(); Y.resetPlan(); hint(); Y.toast('已保存'); });
         $('#sNew').addEventListener('change', (e) => { S.newPerDay = Math.max(5, Math.min(200, +e.target.value || 30)); e.target.value = S.newPerDay; save(); Y.resetPlan(); hint(); Y.toast('已保存'); });
         $('#sExam').addEventListener('change', (e) => { S.exam = e.target.value || ''; save(); Y.toast('已保存'); });
         $('#sFuri').addEventListener('change', (e) => { S.furi = e.target.checked; save(); Y.applyFuri(); });
@@ -280,12 +285,13 @@
   Y.route(/^\/about$/, () => {
     const c = (Y.META && Y.META.counts) || {};
     const html = `<div class="ph"><h1>关于与许可</h1></div>
-      <div class="card"><h2>这个网站</h2><p>为准备日本语能力测试（JLPT）N2 的中文母语学习者做的免费背单词网站：N2 词汇的中文释义、带注音的例句、按天的学习计划、间隔复习，以及按 N2「文字・語彙」题型自动出的练习题。</p>
-        <p>内容：${c.words || ALL.length} 个词，例句中 Tatoeba 例句 ${c.tatoeba || ''} 句、本站自编 ${c.own || ''} 句；汉字 ${c.kanjiAll || ''} 个（其中 N2 汉字 ${c.kanji || ''} 个）。数据版本 ${esc((Y.META && Y.META.build) || '')}。</p></div>
+      <div class="card"><h2>这个网站</h2><p>为准备日本语能力测试（JLPT）N2 的中文母语学习者做的免费背单词网站：N5～N2 词汇的中文释义、带注音的例句、按天的学习计划、间隔复习，以及按 N2「文字・語彙」题型自动出的练习题。</p>
+        <p>内容：${c.words || ALL.length} 个词（${lvCounts()}），例句中 Tatoeba 例句 ${c.tatoeba || ''} 句、本站自编 ${c.own || ''} 句；汉字 ${c.kanjiAll || ''} 个（其中 N5～N2 的汉字 ${c.kanji && typeof c.kanji === 'object' ? Object.values(c.kanji).reduce((a, b) => a + b, 0) : ''} 个）。数据版本 ${esc((Y.META && Y.META.build) || '')}。</p>
+        <p>常说的「N2 要 6000 词」来自 2010 年以前旧版 2 级的出题基准，那个数字把同一个词的不同写法、派生词、复合词都分开算了。这里按词条合并：同一个词只算一次，N5～N2 合计约 ${Math.round(ALL.length / 100) * 100} 个，就是 N2 需要的全部词汇；N1 的词不在这里。</p></div>
       <div class="card"><h2>来源与许可</h2><ul>
-        <li><b>N2 词表</b>：Jonathan Waller 整理的 JLPT N2 词表（<a href="https://www.tanos.co.uk/jlpt/" target="_blank" rel="noopener">tanos.co.uk</a>，CC BY），经开源项目 <a href="https://github.com/stephenmk/yomitan-jlpt-vocab" target="_blank" rel="noopener">yomitan-jlpt-vocab</a>（CC BY-SA 4.0）对应到 JMdict 词条。JLPT 官方从 2010 年起不再公布词表，这类词表是按旧版出题基准和历年考试整理的参考。</li>
+        <li><b>N5～N2 词表</b>：Jonathan Waller 整理的 JLPT N5～N2 词表（<a href="https://www.tanos.co.uk/jlpt/" target="_blank" rel="noopener">tanos.co.uk</a>，CC BY），经开源项目 <a href="https://github.com/stephenmk/yomitan-jlpt-vocab" target="_blank" rel="noopener">yomitan-jlpt-vocab</a>（CC BY-SA 4.0）对应到 JMdict 词条。同一个词出现在几级时算在最低的一级；少数对错了意思的词条按词表的英文释义改对了。JLPT 官方从 2010 年起不再公布词表，这类词表是按旧版出题基准和历年考试整理的参考。</li>
         <li><b>读音、词性</b>：<a href="https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project" target="_blank" rel="noopener">JMdict</a>（Electronic Dictionary Research and Development Group，<a href="https://www.edrdg.org/edrdg/licence.html" target="_blank" rel="noopener">CC BY-SA 4.0</a>）。</li>
-        <li><b>汉字读音、笔画</b>：<a href="https://www.edrdg.org/wiki/index.php/KANJIDIC_Project" target="_blank" rel="noopener">KANJIDIC2</a>（EDRDG，CC BY-SA 4.0），经 <a href="https://github.com/davidluzgouveia/kanji-data" target="_blank" rel="noopener">kanji-data</a>（MIT）整理；N2 汉字级别按 Waller 的汉字表。</li>
+        <li><b>汉字读音、笔画</b>：<a href="https://www.edrdg.org/wiki/index.php/KANJIDIC_Project" target="_blank" rel="noopener">KANJIDIC2</a>（EDRDG，CC BY-SA 4.0），经 <a href="https://github.com/davidluzgouveia/kanji-data" target="_blank" rel="noopener">kanji-data</a>（MIT）整理；汉字的级别按 Waller 的汉字表。</li>
         <li><b>例句</b>：标「Tatoeba #编号」的来自 <a href="https://tatoeba.org/" target="_blank" rel="noopener">Tatoeba</a>（<a href="https://creativecommons.org/licenses/by/2.0/fr/" target="_blank" rel="noopener">CC BY 2.0 FR</a>），点编号可以看原句和作者；注音来自 Tatoeba 的假名标注，部分中文译文来自 Tatoeba（繁体用 OpenCC（Apache-2.0）转成了简体）。</li>
         <li><b>中文释义、备注、标「本站原创」的例句和它们的中文、其余例句的中文译文</b>：本站编写，按 <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.zh-hans" target="_blank" rel="noopener">CC BY-SA 4.0</a> 发布。</li>
         <li><b>练习题</b>：按词表自动生成，不是 JLPT 真题。</li>

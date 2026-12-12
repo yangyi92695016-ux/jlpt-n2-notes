@@ -233,12 +233,14 @@ a.src:hover { color: var(--acc); }
 .typebox { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 12px; }
 .typebox input { width: min(360px, 100%); font: 1.2rem var(--ja); text-align: center; }
 .typeprev { flex-basis: 100%; text-align: center; color: var(--mute); min-height: 1.4em; font-size: 1.05rem; }
-.grade { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+.grade { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 14px; }
+@media (max-width: 480px) { .grade { grid-template-columns: repeat(2, 1fr); } }
 .grade button { padding: 10px 6px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--card); cursor: pointer; font-weight: 600; }
-.grade .g0 { color: var(--ng); } .grade .g1 { color: var(--mid); } .grade .g2 { color: var(--ok); }
+.grade .g0 { color: var(--ng); } .grade .g1 { color: var(--mid); } .grade .g2 { color: var(--ok); } .grade .g3 { color: var(--acc); }
 .grade .g0.sel { background: var(--ng-l); border-color: var(--ng); }
 .grade .g1.sel { background: var(--mid-l); border-color: var(--mid); }
 .grade .g2.sel { background: var(--ok-l); border-color: var(--ok); }
+.grade .g3.sel { background: var(--acc-l); border-color: var(--acc); }
 .grade small { display: block; font-weight: 400; color: var(--mute); font-size: .72rem; }
 .nav2 { display: flex; justify-content: space-between; margin-top: 10px; }
 .queue { list-style: none; margin: 0; padding: 0; max-height: 62vh; overflow: auto; font-size: .9rem; }

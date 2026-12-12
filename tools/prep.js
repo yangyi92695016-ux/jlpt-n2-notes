@@ -2,7 +2,7 @@
 /* 预处理（只在更新原始数据时运行）：把下载的原始数据合并成 tools/vendor/ 下的小文件。
    用法：node tools/prep.js <下载目录>
    下载目录里要有（来源和许可见 README「数据来源」）：
-     yomitan-jlpt-vocab/n2.csv     Waller N2 词表 + JMdict 词条号（CC BY-SA 4.0，词表本身 CC BY）
+     yomitan-jlpt-vocab/n5.csv～n2.csv   Waller N5～N2 词表 + JMdict 词条号（CC BY-SA 4.0，词表本身 CC BY）
      jmdict/JMdict_e               JMdict 英文版 XML（CC BY-SA 4.0）
      tatoeba/jpn_indices.csv jpn_sentences.tsv transcriptions.csv jpn-cmn_links.tsv cmn_sentences.tsv
              jpn-eng_links.tsv eng_sentences.tsv   Tatoeba 例句（CC BY 2.0 FR）
@@ -40,17 +40,16 @@ function parseCSV(text) {
   return rows;
 }
 
-// ── 1. Waller N2 词表（stephenmk 版，已对应 JMdict 词条号）──
-const words = [], bySeq = new Map();
-parseCSV(rd('yomitan-jlpt-vocab/n2.csv')).slice(1).forEach((r, idx) => {
-  if (!r[0] || !/^\d+$/.test(r[0])) return;
-  const seq = +r[0], kana = (r[1] || '').trim(), kanji = (r[2] || '').trim(), wd = (r[3] || '').trim();
-  const old = bySeq.get(seq);
-  if (old) { const f = kanji || kana; if (f !== old.k && !old.alt.includes(f)) old.alt.push(f); return; } // 同一词条的另一种写法
-  const w = { i: seq, k: kanji || kana, r: kana, alt: [], wl: wd, ord: idx };
-  bySeq.set(seq, w); words.push(w);
-});
-console.log(`N2 词表：${words.length} 个词条`);
+// ── 1. Waller N5～N2 词表（stephenmk 版，已对应 JMdict 词条号）──
+// 考 N2 要会 N5～N2 全部的词。同一个词条出现在好几级时，算在最低的那一级（N5 的 ある 不再算 N2）
+const LEVELS = [5, 4, 3, 2];
+const rows = [];
+for (const lv of LEVELS) {
+  parseCSV(rd(`yomitan-jlpt-vocab/n${lv}.csv`)).slice(1).forEach((r) => {
+    if (!r[0] || !/^\d+$/.test(r[0])) return;
+    rows.push({ seq: +r[0], kana: (r[1] || '').trim(), kanji: (r[2] || '').trim(), wd: (r[3] || '').trim(), lv });
+  });
+}
 
 // ── 2. JMdict ──
 const XENT = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&apos;': "'" };
@@ -73,7 +72,11 @@ function priScore(pris) {
   return best;
 }
 const kebIdx = new Map(), rebIdx = new Map(), ENT = new Map();
-const wantK = new Set(words.map((w) => w.k));
+// 自动规则换不过来的，直接指定 [原词条, 新词条, 新写法]：バン 是厢式货车（不是发髻），グランド 是运动场（不是「宏大」），
+// 直（なお）这个生僻词换成常用的副词「なお」（仍然；另外），写假名
+const FORCE = new Map([[1100090, [2849429]], [1046840, [1046340]], [1430580, [1349300, '']]]);
+const wantSeq = new Set([...rows.map((r) => r.seq), ...[...FORCE.values()].map((v) => v[0])]), wantK = new Set(rows.map((r) => r.kanji || r.kana));
+const wantR = new Set(rows.filter((r) => !r.kanji).map((r) => r.kana));
 {
   const xml = rd('jmdict/JMdict_e');
   const reEntry = /<entry>([\s\S]*?)<\/entry>/g; let m, n = 0;
@@ -85,7 +88,7 @@ const wantK = new Set(words.map((w) => w.k));
     kele.forEach((k) => push(kebIdx, k.t, seq));
     rele.forEach((r) => push(rebIdx, r.t, seq));
     // 词表里的写法如果对错了词条（例如 務める 被对到 勤める），后面要用写法重新找，所以写法相同的词条也存下来
-    if (!bySeq.has(seq) && !kele.some((k) => wantK.has(k.t))) continue;
+    if (!wantSeq.has(seq) && !kele.some((k) => wantK.has(k.t)) && !rele.some((r) => wantR.has(r.t))) continue;
     let lastPos = [];
     const senses = all(e, 'sense').map((s) => {
       let pos = all(s, 'pos').map(ent);
@@ -96,13 +99,47 @@ const wantK = new Set(words.map((w) => w.k));
   }
   console.log(`JMdict：${n} 个词条`);
 }
-// 写法不在对应词条里时，按「写法 + 读音」改对到正确的词条（词条号就是网站里的固定编号）
-for (const w of words) {
-  const E = ENT.get(w.i);
-  if (!E || w.k === w.r || E.k.some((x) => x.t === w.k)) continue;
-  const fix = (kebIdx.get(w.k) || []).map((s) => ENT.get(s)).find((x) => x && x.r.some((r) => r.t === w.r));
-  if (fix && !bySeq.has(fix.seq)) { warn(`${w.k}：词条 ${w.i} → ${fix.seq}`); bySeq.delete(w.i); w.i = fix.seq; bySeq.set(w.i, w); }
+// 只有假名的词：词条号对错了的（これ 被对到感叹词「喂」、ボタン 被对到「牡丹」），按 Waller 的英文释义在同音词条里重新找：
+// 现在的词条释义完全对不上就换成对得上的；都对得上时，现在的词条没有常用标记而别的有，也换（マッチ 火柴，不是比赛）
+const STOP = new Set(['an', 'the', 'to', 'of', 'in', 'on', 'for', 'be', 'is', 'it', 'one', 'with', 'and', 'or', 'at', 'by', 'as', 'up', 'out', 'not', 'do', 'oneself', 'something', 'someone', 'etc']);
+const toks = (s) => new Set(String(s).toLowerCase().replace(/\([^)]*\)/g, ' ').split(/[^a-z]+/).filter((t) => t.length > 1 && !STOP.has(t)));
+const glossToks = (E) => toks(E.s.slice(0, 3).flatMap((s) => s.gloss).join(' '));
+const overlap = (a, b) => [...a].filter((t) => b.has(t) || b.has(t.replace(/(es|s)$/, '')) || b.has(t + 's')).length;
+const hasPri = (E) => E.k.some((x) => x.pri.length) || E.r.some((x) => x.pri.length);
+// 这几个是 Waller 的英文释义写错了（せめて 写成「攻め手」的意思），原来对的词条是对的，不换
+const KEEP = new Set([1006570, 1006810, 1632200, 1130650, 1352320]);
+for (const r of rows) {
+  if (r.kanji || KEEP.has(r.seq)) continue;
+  const E = ENT.get(r.seq), want = toks(r.wd); if (!E || !want.size) continue;
+  const cur = overlap(want, glossToks(E));
+  let best = null, bs = 0;
+  for (const s of rebIdx.get(r.kana) || []) {
+    const X = ENT.get(s); if (!X || s === r.seq) continue;
+    const o = overlap(want, glossToks(X));
+    if (o > bs || (o === bs && best && hasPri(X) && !hasPri(best))) { bs = o; best = X; }
+  }
+  if (best && bs > 0 && (cur === 0 || (bs >= cur && !hasPri(E) && hasPri(best)))) { warn(`${r.kana}「${r.wd}」：词条 ${r.seq} → ${best.seq}`); r.seq = best.seq; }
 }
+// 写法不在对应词条里时，按「写法 + 读音」改对到正确的词条（務める 被对到 勤める；词条号就是网站里的固定编号）
+for (const r of rows) {
+  const E = ENT.get(r.seq);
+  if (!E || !r.kanji || (E.k.some((x) => x.t === r.kanji) && E.r.some((y) => y.t === r.kana))) continue; // 管（くだ）被对到 管（かん）
+  const fix =(kebIdx.get(r.kanji) || []).map((s) => ENT.get(s)).find((x) => x && x.r.some((y) => y.t === r.kana));
+  if (fix) { warn(`${r.kanji}：词条 ${r.seq} → ${fix.seq}`); r.seq = fix.seq; }
+}
+for (const r of rows) {
+  const f = FORCE.get(r.seq);
+  if (f && ENT.has(f[0])) { warn(`${r.kanji || r.kana}：词条 ${r.seq} → ${f[0]}（指定）`); r.seq = f[0]; if (f.length > 1) r.kanji = f[1]; }
+}
+// 按词条合并：同一个词条出现在好几级时算在最低的那一级，别的写法记下来
+const words = [], bySeq = new Map(), perLv = {};
+for (const r of rows) {
+  const old = bySeq.get(r.seq), f = r.kanji || r.kana;
+  if (old) { if (f !== old.k && !old.alt.includes(f)) old.alt.push(f); continue; }
+  const w = { i: r.seq, k: f, r: r.kana, alt: [], wl: r.wd, lv: r.lv, ord: words.length };
+  bySeq.set(r.seq, w); words.push(w); perLv[r.lv] = (perLv[r.lv] || 0) + 1;
+}
+console.log(`词表：${words.length} 个词条（${LEVELS.map((lv) => `N${lv} ${perLv[lv] || 0}`).join('，')}）`);
 for (const w of words) {
   const E = ENT.get(w.i);
   if (!E) { warn(`JMdict 里没有 ${w.i} ${w.k}`); w.kebs = []; w.rebs = [w.r]; w.pos = []; w.misc = []; w.gl = [w.wl]; w.pri = 60; continue; }
@@ -139,7 +176,7 @@ const J2E = new Map();
 for (const l of lines(rd(T('jpn-eng_links.tsv')))) { const a = l.split('\t'); push(J2E, +a[0], +a[1]); }
 console.log(`Tatoeba：日语 ${JPN.size} 句，有假名注音 ${FURI.size} 句，有中文译文 ${J2C.size} 句`);
 
-// 词头 → N2 词条（汉字写法总是用；假名写法只在这个词通常写假名、或者本来就没有汉字时用）
+// 词头 → 词表里的词条（汉字写法总是用；假名写法只在这个词通常写假名、或者本来就没有汉字时用）
 const HEAD = new Map();
 for (const w of words) {
   w.kebs.forEach((k) => push(HEAD, k, w));
@@ -236,7 +273,7 @@ async function loadEng() {
   }
 
   // ── 输出 ──
-  const out = words.map((w) => ({ i: w.i, k: w.k, r: w.r, alt: w.alt, kebs: w.kebs, rebs: w.rebs, pos: w.pos, pos0: w.pos0, misc: w.misc, uk: w.uk, pri: w.pri, cnt: w.cnt || 0, gl: w.gl, wl: w.wl, ord: w.ord }));
+  const out = words.map((w) => ({ i: w.i, k: w.k, r: w.r, alt: w.alt, kebs: w.kebs, rebs: w.rebs, pos: w.pos, pos0: w.pos0, misc: w.misc, uk: w.uk, pri: w.pri, cnt: w.cnt || 0, gl: w.gl, wl: w.wl, lv: w.lv, ord: w.ord }));
   fs.writeFileSync(path.join(VENDOR, 'words.json'), '[\n' + out.map((o) => JSON.stringify(o)).join(',\n') + '\n]\n');
   fs.writeFileSync(path.join(VENDOR, 'examples.json'), '{\n' + Object.entries(examples).map(([k, v]) => JSON.stringify(k) + ':' + JSON.stringify(v)).join(',\n') + '\n}\n');
   fs.writeFileSync(path.join(VENDOR, 'kanji.json'), '{\n' + Object.entries(kanji).map(([k, v]) => JSON.stringify(k) + ':' + JSON.stringify(v)).join(',\n') + '\n}\n');

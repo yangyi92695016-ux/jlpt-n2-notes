@@ -321,7 +321,7 @@ function readingDistractors(w, sp, rnd) {
     });
     if (DAK[R[0]] && sp[0].kind === 'on') add(DAK[R[0]] + R.slice(1), 2);
   }
-  // 别把别的 N2 词的读音当成音读变化出来的干扰项（两个都可能被当成对的）
+  // 别把词表里别的词的读音当成音读变化出来的干扰项（两个都可能被当成对的）
   if (onSegs.length) for (const t of [...cand.keys()]) if (ALLREB.has(t)) cand.set(t, cand.get(t) - 3);
   // 训读的复合词（夕闇、街角）：把一个字换成它的音读或别的训读（ゆうあん、まちかく），最像真题；
   // 后面紧跟送假名的字（手入れ 的 入）不换
@@ -341,7 +341,7 @@ function readingDistractors(w, sp, rnd) {
       for (const [a] of subs[i]) for (const [b] of subs[j]) put(sp.map((g, k) => (k === i ? a : k === j ? b : g.r)).join(''), 3.2);
     }
   }
-  // 训读词（以及变化太少的音读词）：用别的 N2 词的真实读音（词类、送假名相同，长度相近，读法同类），
+  // 训读词（以及变化太少的音读词）：用词表里别的词的真实读音（词类、送假名相同，长度相近，读法同类），
   // 但不能是这个写法可能的读法（開く ひらく/あく）
   if (!onSegs.length || [...cand.values()].filter((v) => v >= 2).length < 3) {
     const cls = conjClass(w), ok = okuri(w.k), kun = !onSegs.length;
@@ -435,7 +435,7 @@ for (const w of words) {
     if (q[3]) break;
   }
   if (q) ctxN++;
-  const o = { i: w.i, k: w.k, r: w.r };
+  const o = { i: w.i, k: w.k, r: w.r, l: w.lv };
   if (w.j) o.j = w.j;
   const alt = (w.alt || []).filter((x) => x !== w.k && x !== w.j && x !== w.r);
   if (alt.length) o.a = alt;
@@ -451,17 +451,17 @@ for (const w of words) {
   o._pri = w.pri; o._cnt = w.cnt; o._ord = w.ord;
   out.push(o);
 }
-// 学习顺序：常用的在前（JMdict 频度标记，其次 Tatoeba 例句数）；分四个阶段
+// 顺序：按级别 N2 → N3 → N4 → N5，每级里常用的在前（JMdict 频度标记，其次 Tatoeba 例句数）
 const rank = (o) => o._pri - Math.min(24, 4 * Math.log2(1 + o._cnt));
-out.sort((a, b) => rank(a) - rank(b) || a._ord - b._ord);
-out.forEach((o, i) => { o.s = 1 + Math.floor(i * 4 / out.length); delete o._pri; delete o._cnt; delete o._ord; });
+out.sort((a, b) => a.l - b.l || rank(a) - rank(b) || a._ord - b._ord);
+out.forEach((o) => { delete o._pri; delete o._cnt; delete o._ord; });
 
-// 汉字：N2 级的字 + 词表里用到的字
+// 汉字：N5～N2 的字 + 词表里用到的字
 const KOUT = {};
 const used = new Map();
 out.forEach((w) => [...new Set([...(w.j || w.k)].filter((ch) => /[一-鿿]/.test(ch)))].forEach((ch) => used.set(ch, (used.get(ch) || 0) + 1)));
 for (const [ch, d] of Object.entries(KJ)) {
-  if (d.n !== 2 && !used.has(ch)) continue;
+  if (!(d.n >= 2 && d.n <= 5) && !used.has(ch)) continue;
   KOUT[ch] = { s: d.s, g: d.g, n: d.n, on: K[ch].on, kun: (d.kun || []).map((x) => x.replace(/^-|-$/g, '')).filter(Boolean) };
 }
 const rare = [...used.keys()].filter((ch) => !KOUT[ch]);
@@ -472,13 +472,15 @@ const OUT = path.join(ROOT, 'data');
 fs.mkdirSync(OUT, { recursive: true });
 const stamp = new Date();
 const build = stamp.toISOString().slice(0, 10).replace(/-/g, '') + '-' + stamp.getTime().toString(36).slice(-5);
-const head = '/* 自动生成，请勿手改：node tools/build.js。词表：Waller JLPT N2（CC BY）、JMdict（EDRDG，CC BY-SA 4.0）；例句：Tatoeba（CC BY 2.0 FR）；中文释义、自编例句：本站原创（CC BY-SA 4.0）。*/\n';
+const head = '/* 自动生成，请勿手改：node tools/build.js。词表：Waller JLPT N5～N2（CC BY）、JMdict（EDRDG，CC BY-SA 4.0）；例句：Tatoeba（CC BY 2.0 FR）；中文释义、自编例句：本站原创（CC BY-SA 4.0）。*/\n';
 fs.writeFileSync(path.join(OUT, 'words.js'), head + 'window.N2_WORDS=[\n' + out.map((o) => JSON.stringify(o)).join(',\n') + '\n];\n');
 fs.writeFileSync(path.join(OUT, 'kanji.js'), '/* 自动生成，请勿手改：node tools/build.js。汉字读音：KANJIDIC2（EDRDG，CC BY-SA 4.0），经 kanji-data（MIT）整理。*/\nwindow.N2_KANJI={\n' + Object.entries(KOUT).map(([k, v]) => JSON.stringify(k) + ':' + JSON.stringify(v)).join(',\n') + '\n};\n');
-const TN = {}; out.forEach((w) => { TN[w.t] = (TN[w.t] || 0) + 1; });
+const TN = {}, LVN = {}, KLV = {};
+out.forEach((w) => { TN[w.t] = (TN[w.t] || 0) + 1; LVN[w.l] = (LVN[w.l] || 0) + 1; });
+Object.values(KOUT).forEach((k) => { if (k.n >= 2 && k.n <= 5) KLV[k.n] = (KLV[k.n] || 0) + 1; });
 const counts = {
-  words: out.length, own: ownN, tatoeba: tatN + extraN, withEx: out.filter((w) => w.x.length).length,
-  kanji: Object.values(KOUT).filter((k) => k.n === 2).length, kanjiAll: Object.keys(KOUT).length,
+  words: out.length, lv: LVN, own: ownN, tatoeba: tatN + extraN, withEx: out.filter((w) => w.x.length).length,
+  kanji: KLV, kanjiAll: Object.keys(KOUT).length,
   rd: rdN, hy: hyN, ctx: ctxN, types: TN
 };
 fs.writeFileSync(path.join(OUT, 'meta.js'), 'window.N2_META=' + JSON.stringify({ build, counts }) + ';\n');
@@ -492,7 +494,8 @@ console.log(`build ${build}`);
 console.log(`词条 ${counts.words}（类型 ${Object.entries(TN).map(([k, v]) => k + v).join(' ')}）`);
 console.log(`例句：自编 ${ownN}，Tatoeba 第一句 ${tatN}，另收 ${extraN}；没有例句 ${noEx}；有自编例句时不收的已有中文的 Tatoeba 句 ${droppedZ}`);
 console.log(`出题：读音干扰项 ${rdN}，写法干扰项 ${hyN}，可做语境题 ${ctxN}`);
-console.log(`汉字：N2 ${counts.kanji}，共输出 ${counts.kanjiAll}`);
+console.log(`词条按级别：${[2, 3, 4, 5].map((l) => `N${l} ${LVN[l] || 0}`).join('，')}`);
+console.log(`汉字：${[5, 4, 3, 2].map((l) => `N${l} ${KLV[l] || 0}`).join('，')}，共输出 ${counts.kanjiAll}`);
 console.log(`文件：words ${size('words.js')}  kanji ${size('kanji.js')}`);
 if (warns.length) { console.log(`\n提示 ${warns.length} 条：`); warns.slice(0, 60).forEach((m) => console.log('  - ' + m)); if (warns.length > 60) console.log('  …'); }
 if (errors.length) { console.log(`\n错误 ${errors.length} 条：`); errors.forEach((e) => console.log('  ✗ ' + e)); process.exit(1); }

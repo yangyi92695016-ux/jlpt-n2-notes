@@ -125,7 +125,7 @@
       case 'hard': return Y.hardList();
       case 'star': return Y.starList();
       case 'all': return ALL;
-      case 's1': case 's2': case 's3': case 's4': return ALL.filter((w) => w.s === +QS.scope[1]);
+      case 'l2': case 'l3': case 'l4': case 'l5': return Y.BYLV[+QS.scope[1]] || [];
       default: return learned.length >= 20 ? learned : Y.plan()[Y.curDay() - 1] || ALL;
     }
   }
@@ -141,14 +141,14 @@
       const opt = (v, t, cur) => `<option value="${v}"${String(v) === String(cur) ? ' selected' : ''}>${t}</option>`;
       const nd = Y.plan().length;
       body = `<div class="card tight"><div class="row">
-          <label class="ck">范围 <select id="qScope">${opt('auto', `自动（${learnedN >= 20 ? '学过的词' : '今天这一天'}）`, QS.scope)}${opt('learned', `学过的词（${learnedN}）`, QS.scope)}${opt('day', '某一天的词', QS.scope)}${opt('hard', '错词', QS.scope)}${opt('star', '收藏', QS.scope)}${[1, 2, 3, 4].map((s) => opt('s' + s, Y.STAGES[s], QS.scope)).join('')}${opt('all', '全部 N2 词', QS.scope)}</select></label>
+          <label class="ck">范围 <select id="qScope">${opt('auto', `自动（${learnedN >= 20 ? '学过的词' : '今天这一天'}）`, QS.scope)}${opt('learned', `学过的词（${learnedN}）`, QS.scope)}${opt('day', '某一天的词', QS.scope)}${opt('hard', '错词', QS.scope)}${opt('star', '收藏', QS.scope)}${Y.LVS.map((l) => opt('l' + l, `N${l} 的词`, QS.scope)).join('')}${opt('all', '全部 N5～N2 词', QS.scope)}</select></label>
           <label class="ck" id="dayPick"${QS.scope === 'day' ? '' : ' hidden'}>第 <select id="qDay">${Array.from({ length: nd }, (_, k) => opt(k + 1, k + 1, QS.day || Y.curDay())).join('')}</select> 天</label>
           <label class="ck">题型 <select id="qKind">${opt('mix', '混合', QS.kind)}${KINDS.map(([k, t]) => opt(k, t, QS.kind)).join('')}</select></label>
           <span class="grow"></span><button class="btn sm" data-act="reload">换一组</button></div></div>
         ${list.length ? `<div class="card">${Y.quiz(list, { showSrc: QS.kind === 'mix' })}</div>` : `<div class="card empty">${ws.length ? '这些词出不了这种题，换个题型试试。' : '这个范围里还没有词。先去 <a href="#/plan">每日单词</a> 背几天吧。'}</div>`}
         <p class="small muted">每组 10 题，从选定范围里随机抽词出题。做错的题会进 <a href="#/quiz/wrong">错题本</a>。题目是按词表自动生成的练习题，不是真题。</p>`;
     } else if (tab === 'mock') {
-      const pool = QS.mock === 'learned' && learnedN >= 60 ? ALL.filter((w) => D.cards[w.i]) : ALL;
+      const pool = QS.mock === 'learned' && learnedN >= 60 ? ALL.filter((w) => D.cards[w.i]) : Y.BYLV[2];
       const secs = [['R', '漢字読み · 汉字读音', 5], ['H', '表記 · 汉字写法', 5], ['C', '文脈規定 · 语境填空', 7], ['J', '词义', 5]];
       const T = { n: 0, done: 0, ok: 0, per: {} };
       let start = 0;
@@ -157,8 +157,8 @@
         const h = list.length ? `<div class="card"><h2>${t}</h2>${Y.quiz(list, { noScore: true, start, onAnswer: (q, ok) => onMock(T, k, ok) })}</div>` : '';
         start += list.length; return h;
       }).join('');
-      body = `<div class="row" style="margin-bottom:10px"><div class="seg"><a class="btn sm ${QS.mock !== 'learned' ? 'pri' : 'ghost'}" href="#/quiz/mock" data-act="mockScope" data-v="all">全部 N2 词</a><a class="btn sm ${QS.mock === 'learned' ? 'pri' : 'ghost'}" href="#/quiz/mock" data-act="mockScope" data-v="learned">只考学过的词</a></div><span class="grow"></span><button class="btn sm" data-act="reload">换一套</button></div>
-        ${QS.mock === 'learned' && learnedN < 60 ? '<p class="small muted">学过的词还不到 60 个，先从全部 N2 词里出题。</p>' : ''}
+      body = `<div class="row" style="margin-bottom:10px"><div class="seg"><a class="btn sm ${QS.mock !== 'learned' ? 'pri' : 'ghost'}" href="#/quiz/mock" data-act="mockScope" data-v="all">N2 的词</a><a class="btn sm ${QS.mock === 'learned' ? 'pri' : 'ghost'}" href="#/quiz/mock" data-act="mockScope" data-v="learned">只考学过的词</a></div><span class="grow"></span><button class="btn sm" data-act="reload">换一套</button></div>
+        ${QS.mock === 'learned' && learnedN < 60 ? '<p class="small muted">学过的词还不到 60 个，先从 N2 的词里出题。</p>' : ''}
         <p class="small muted">按 N2「文字・語彙」的几种题型出 ${T.n} 题（题数和真题不同）。做完会显示各部分的正确率，错题进错题本。</p>
         <div class="qscore" id="mockScore">已答 0/${T.n}</div>${parts}<div id="mockRes"></div>`;
     } else if (tab === 'wrong') {
@@ -167,7 +167,7 @@
       body = list.length ? `<p class="small muted">最近一次做错的 ${ids.length} 题${ids.length > 50 ? '（显示最近 50 题）' : ''}，选项会重新随机。重新做对的题，下次打开错题本时会自动移出。</p><div class="card">${Y.quiz(list, { showSrc: true })}</div>`
         : '<div class="empty card">错题本是空的。做 <a href="#/quiz/practice">题型练习</a> 或 <a href="#/quiz/mock">模拟</a> 时做错的题会出现在这里。</div>';
     }
-    const html = `<div class="ph"><h1>测验</h1><p class="sub">汉字读音 · 汉字写法 · 语境填空 · 词义 · 听力，都用 N2 词表自动出题。</p></div>
+    const html = `<div class="ph"><h1>测验</h1><p class="sub">汉字读音 · 汉字写法 · 语境填空 · 词义 · 听力，都用 N5～N2 词表自动出题。</p></div>
       ${tabsHTML('/quiz', tab, [['practice', '题型练习'], ['mock', '文字词汇模拟'], ['wrong', '错题本']])}${body}`;
     return {
       html, title: '测验',
@@ -195,8 +195,9 @@
   }
 
   /* ================= 汉字 ================= */
-  const KW = new Map(); // 字 → 用到它的 N2 词
+  const KW = new Map(); // 字 → 用到它的词（简单的词在前：N5 → N2）
   ALL.forEach((w) => { new Set([...(w.k + (w.j || ''))].filter((c) => Y.KJ[c])).forEach((c) => { if (!KW.has(c)) KW.set(c, []); KW.get(c).push(w); }); });
+  KW.forEach((ws) => ws.sort((a, b) => b.l - a.l || a.o - b.o));
   const kunH = (x) => esc(x).replace(/\.(.+)$/, '<span class="okuri">$1</span>');
   // 训读去重（刺：さ.し 和 さし 只显示一个）
   const kunList = (k, n) => { const seen = new Set(); return k.kun.filter((x) => { const p = x.replace(/[.-]/g, ''); if (seen.has(p)) return false; seen.add(p); return true; }).slice(0, n || 6).map(kunH).join('、'); };
@@ -215,18 +216,19 @@
   }
   function kanjiList() {
     const q = KF.q.trim(), qk = /[a-z]/i.test(q) ? Y.toKana(q, true) : Y.hira(q);
-    let list = Object.entries(Y.KJ).filter(([c, k]) => (KF.tab === 'n2' ? k.n === 2 : KW.has(c)));
+    let list = Object.entries(Y.KJ).filter(([c, k]) => (KF.tab === 'all' ? KW.has(c) : k.n === +KF.tab[1]));
     if (q) list = list.filter(([c, k]) => c === q || q.includes(c) || k.on.some((x) => x.replace(/[.-]/g, '') === qk) || k.kun.some((x) => Y.hira(x).replace(/[.-]/g, '').startsWith(qk)));
     return list.sort((a, b) => (KW.get(b[0]) || []).length - (KW.get(a[0]) || []).length || a[1].s - b[1].s);
   }
   Y.route(/^\/kanji(?:\/(\w+))?$/, (tab) => {
-    KF.tab = tab === 'all' ? 'all' : 'n2'; KF.n = 200;
-    const nN2 = Object.values(Y.KJ).filter((k) => k.n === 2).length;
-    const html = `<div class="ph"><h1>汉字</h1><p class="sub">N2 新增的汉字约 ${nN2} 个。日语汉字的难点不在意思而在读音：音读（片假名）、训读（平假名，灰色部分是送假名），每个字下面是词表里用到它的词。</p></div>
-      ${tabsHTML('/kanji', KF.tab, [['n2', `N2 汉字 ${nN2}`], ['all', `词表用到的全部汉字 ${KW.size}`]])}
+    KF.tab = /^(n[2-5]|all)$/.test(tab || '') ? tab : 'n2'; KF.n = 200;
+    const nLv = {}; Object.values(Y.KJ).forEach((k) => { if (k.n >= 2 && k.n <= 5) nLv[k.n] = (nLv[k.n] || 0) + 1; });
+    const nAll = Object.values(nLv).reduce((a, b) => a + b, 0);
+    const html = `<div class="ph"><h1>汉字</h1><p class="sub">N5～N2 的汉字共 ${nAll} 个（${[5, 4, 3, 2].map((l) => `N${l} ${nLv[l] || 0}`).join('、')}）。日语汉字的难点不在意思而在读音：音读（片假名）、训读（平假名，灰色部分是送假名），每个字下面是词表里用到它的词（简单的在前）。</p></div>
+      ${tabsHTML('/kanji', KF.tab, [['n2', `N2 汉字 ${nLv[2] || 0}`], ['n3', `N3 ${nLv[3] || 0}`], ['n4', `N4 ${nLv[4] || 0}`], ['n5', `N5 ${nLv[5] || 0}`], ['all', `词表用到的全部汉字 ${KW.size}`]])}
       <div class="card tight"><div class="row"><input type="search" id="kq" class="grow" placeholder="筛选：汉字或读音，例如 率、そつ、sotsu" aria-label="筛选汉字" value="${esc(KF.q)}"><span id="kcount" class="small muted"></span></div></div>
       <div class="card"><div id="kbox" class="kgrid"></div><div id="kmore"></div></div>
-      <p class="small muted">汉字读音来自 KANJIDIC2（EDRDG，CC BY-SA 4.0）；N2 级别按 Jonathan Waller 的 JLPT 汉字表。字形按日本的写法，和简体字可能不同（如「鉄」「歩」「圧」）。</p>`;
+      <p class="small muted">汉字读音来自 KANJIDIC2（EDRDG，CC BY-SA 4.0）；级别按 Jonathan Waller 的 JLPT 汉字表。字形按日本的写法，和简体字可能不同（如「鉄」「歩」「圧」）。</p>`;
     return {
       html, title: '汉字',
       init() {
@@ -260,7 +262,7 @@
   // 按考试日期算每天该学几个新词：留出最后 30 天只复习
   function pace() {
     const n = daysLeft(); if (n == null || n < 0) return null;
-    const left = ALL.length - Y.learnedN();
+    const left = Y.planLeft();
     const days = Math.max(1, n - 30);
     return { n, left, per: Math.ceil(left / days) };
   }
@@ -288,7 +290,7 @@
         <li><b>言い換え類義（近义替换）、用法（用法）</b>：要求理解词的细微意思和搭配。→ 多读例句、看词条的「备注」（很多写了和中文的区别）。</li>
       </ul></div>
       <div class="card"><h2>备考建议</h2><ol class="tlist">
-        <li>先把词汇打牢：N2 的阅读、听力题都建立在词汇上。本站的 ${ALL.length} 个词是 N2 新增的词（默认 N3 以下的词已经会）。</li>
+        <li>先把词汇打牢：N2 的阅读、听力题都建立在词汇上。N2 考的词汇包括 N3 以下的词，本站收了 N5～N2 共 ${ALL.length} 个；默认先学 N2 新增的 ${(Y.BYLV[2] || []).length} 个，再学 N3～N5，已经会的词背的时候点「太简单」。</li>
         <li>每天固定时间：先清掉 <a href="#/review">到期复习</a>，再学 <a href="#/plan">今天的新词</a>，最后做 10 道 <a href="#/quiz">测验</a>。</li>
         <li>汉字读音单独练：中文母语者看汉字就懂意思，最容易丢分的是读音（尤其长音、促音、浊音）。</li>
         <li>语法、阅读、听力要配合语法书和真题练习：本站只管词汇和汉字。考前一个月每周做一套完整的真题或模拟题，掐时间。</li>

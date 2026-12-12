@@ -7,7 +7,7 @@
   /* ---------- 队列来源 ---------- */
   function buildQueue(kind, arg) {
     switch (kind) {
-      case 'day': { const k = +arg, ws = Y.plan()[k - 1]; return ws ? { name: `第 ${k} 天`, items: ws.slice(), day: k } : null; }
+      case 'day': { const k = +arg, ws = Y.plan()[k - 1]; return ws ? { name: `第 ${k} 天 · N${ws.lv}`, items: ws.slice(), day: k } : null; }
       case 'due': return { name: '到期复习', items: Y.dueList() };
       case 'new': return { name: '今日新词', items: Y.newList() };
       case 'more': return { name: '再学 10 个新词', items: Y.newList(10) };
@@ -25,7 +25,7 @@
   /* ---------- 背单词页 ---------- */
   const MODES = [['jp', '看日语想意思'], ['zh', '看中文想日语'], ['kana', '打读音'], ['au', '只听不看']];
   const MODE_TIP = {
-    jp: '先自己想读音和意思，再按空格看答案，按记得的程度评分。第一次学新词用这个。',
+    jp: '先自己想读音和意思，再按空格看答案，按记得的程度评分；早就会的词点「太简单」，一个月后才再出现。第一次学新词用这个。',
     zh: '只看中文，自己说出日语（读音、汉字怎么写）。复习时用，最能检验是不是真记住了。',
     kana: '看汉字，用罗马字或日文输入法打出读音（假名）。专练「汉字读音」，N2 文字词汇第一大题就考这个。只有假名的词改成看中文打出来。',
     au: '不看字，只听读音想意思。练听力：很多词看得懂却听不出来。'
@@ -37,7 +37,7 @@
     const Q = buildQueue(kind, arg);
     if (!Q) return '<div class="card"><h2>没有找到这组单词</h2><p><a href="#/plan">回到每日单词</a></p></div>';
     const S = D.set;
-    const st = { Q, items: Q.items, i: 0, cur: null, pending: null, shown: false, typed: null, tok: 0, tally: [0, 0, 0], done: new Set(), wrong: [] };
+    const st = { Q, items: Q.items, i: 0, cur: null, pending: null, shown: false, typed: null, tok: 0, tally: [0, 0, 0, 0], done: new Set(), wrong: [] };
     const posKey = kind === 'day' ? 'day:' + arg : '';
     if (posKey && D.pos[posKey] && D.pos[posKey] < st.items.length) st.i = D.pos[posKey];
     if (kind === 'day') D.last = String(arg);
@@ -74,6 +74,7 @@
               <button class="g0" data-g="0">不会 <kbd>1</kbd><small>今天再练</small></button>
               <button class="g1" data-g="1">模糊 <kbd>2</kbd><small>明天复习</small></button>
               <button class="g2" data-g="2">记得 <kbd>3</kbd><small>间隔拉长</small></button>
+              <button class="g3" data-g="3">太简单 <kbd>4</kbd><small>一个月后再看</small></button>
             </div>
             <div class="nav2"><button class="btn sm ghost" data-act="dPrev">← 上一个</button><button class="btn sm" data-act="dNext">下一个 →</button></div>
           </div>
@@ -88,7 +89,7 @@
               <label class="ck"><input type="checkbox" id="sAuto" ${S.auto ? 'checked' : ''}> 自动翻卡（不评分，适合通勤时听）</label>
               <label class="ck"><input type="checkbox" id="sFuri" ${S.furi ? 'checked' : ''}> 例句显示注音</label>
             </div>
-            <p class="small muted">快捷键：空格 看答案 · P 听读音 · 1/2/3 评分 · ←/→ 上一个/下一个 · Esc 停止。日语声音在「设置」里选。</p>
+            <p class="small muted">快捷键：空格 看答案 · P 听读音 · 1/2/3/4 评分 · ←/→ 上一个/下一个 · Esc 停止。日语声音在「设置」里选。</p>
           </details>
         </div>
         <div class="card tight"><div class="row small muted" style="margin-bottom:6px"><b id="qTitle"></b></div><ul class="queue" id="queue"></ul></div>
@@ -151,7 +152,7 @@
       const w = st.cur; if (!w) return;
       const d = S.dir, shown = st.shown;
       $('#dkPos').textContent = `${st.i + 1} / ${st.items.length}`;
-      $('#dkSrc').textContent = `第 ${Y.dayOf(w)} 天 · ${Y.TYPES[w.t] || ''}`;
+      $('#dkSrc').textContent = Y.srcText(w);
       const c = D.cards[w.i];
       $('#dkTag').innerHTML = c ? (c.q === 0 ? '<span class="tag ng">错词</span>' : '') : '<span class="tag core">新词</span>';
       $('#dkMore').href = '#/w/' + w.i;
@@ -242,9 +243,9 @@
         return;
       }
       const due = Y.dueList().length, nd = Q.day && Q.day < Y.plan().length ? Q.day + 1 : 0;
-      const graded = st.tally[0] + st.tally[1] + st.tally[2];
+      const graded = st.tally[0] + st.tally[1] + st.tally[2] + st.tally[3];
       d.innerHTML = `<div class="done-box"><h2>这一组背完了</h2>
-        <div class="stats"><div class="stat"><b style="color:var(--ok)">${st.tally[2]}</b><span>记得</span></div><div class="stat"><b style="color:var(--mid)">${st.tally[1]}</b><span>模糊</span></div><div class="stat"><b style="color:var(--ng)">${st.tally[0]}</b><span>不会</span></div></div>
+        <div class="stats">${st.tally[3] ? `<div class="stat"><b style="color:var(--acc-d)">${st.tally[3]}</b><span>太简单</span></div>` : ''}<div class="stat"><b style="color:var(--ok)">${st.tally[2]}</b><span>记得</span></div><div class="stat"><b style="color:var(--mid)">${st.tally[1]}</b><span>模糊</span></div><div class="stat"><b style="color:var(--ng)">${st.tally[0]}</b><span>不会</span></div></div>
         ${st.tally[0] ? '<p class="muted">「不会」的词已放进错词本，今天之内会再出现。</p>' : ''}
         ${graded ? '' : '<p class="muted">没有评分的词不会记进复习计划。</p>'}
         <div class="row" style="justify-content:center">
@@ -259,8 +260,8 @@
     }
     function onDone(e) {
       const a = e.target.closest('[data-do]'); if (!a) return;
-      if (a.dataset.do === 'again') { st.done = new Set(); st.tally = [0, 0, 0]; st.wrong = []; go(0); }
-      if (a.dataset.do === 'wrong') { st.items = st.wrong.slice(); st.done = new Set(); st.tally = [0, 0, 0]; st.wrong = []; renderQueue(); go(0); }
+      if (a.dataset.do === 'again') { st.done = new Set(); st.tally = [0, 0, 0, 0]; st.wrong = []; go(0); }
+      if (a.dataset.do === 'wrong') { st.items = st.wrong.slice(); st.done = new Set(); st.tally = [0, 0, 0, 0]; st.wrong = []; renderQueue(); go(0); }
     }
 
     /* ---------- 按钮与键盘 ---------- */
@@ -282,7 +283,7 @@
       else if (k === 'ArrowLeft') prev();
       else if (k === 'Escape') stopAll();
       else if (k === 'Enter' && st.typed) next();
-      else if (k === '1' || k === '2' || k === '3') grade(+k - 1);
+      else if (k === '1' || k === '2' || k === '3' || k === '4') grade(+k - 1);
     }
 
     return { html, init, leave, title: Q.name };
